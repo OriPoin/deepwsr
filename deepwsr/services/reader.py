@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
@@ -107,6 +108,9 @@ class UrlReader:
         try:
             result = await crawler.arun(url=url, config=run_config)
         except Exception as exc:  # crawl4ai raises on browser-level failures
+            # Drop the dead crawler so the next call rebuilds a fresh one
+            # (single-instance reuse would otherwise retry a closed connection).
+            await self._reset_crawler()
             raise AppError(
                 ErrorCode.URL_FETCH_FAILED,
                 f"crawl4ai failed to fetch {url}: {exc}",
@@ -133,9 +137,11 @@ class UrlReader:
             used_cdp=self._cdp_url is not None,
         )
 
-    async def aclose(self) -> None:
+    async def _reset_crawler(self) -> None:
         if self._crawler is not None:
-            try:
+            with suppress(Exception):
                 await self._crawler.close()
-            finally:
-                self._crawler = None
+            self._crawler = None
+
+    async def aclose(self) -> None:
+        await self._reset_crawler()

@@ -174,6 +174,50 @@ async def test_resolve_cdp_ws_url_falls_back_on_error() -> None:
 
 
 @pytest.mark.asyncio
+async def test_browser_crash_resets_crawler_for_next_call() -> None:
+    """A browser-level crash drops the dead crawler; the next read rebuilds it."""
+
+    class FlakyCrawler:
+        def __init__(self, fail: bool) -> None:
+            self.fail = fail
+            self.started = False
+            self.closed = False
+
+        async def start(self) -> None:
+            self.started = True
+
+        async def close(self) -> None:
+            self.closed = True
+
+        async def arun(self, url: str, config: object) -> FakeResult:
+            if self.fail:
+                self.fail = False
+                raise RuntimeError("browser crashed")
+            return FakeResult(markdown="recovered")
+
+    first = FlakyCrawler(fail=True)
+    second = FlakyCrawler(fail=False)
+    state = {"count": 0}
+
+    async def factory() -> FlakyCrawler:
+        state["count"] += 1
+        return first if state["count"] == 1 else second
+
+    reader = UrlReader(crawler_factory=factory)  # type: ignore[arg-type]
+
+    with pytest.raises(AppError) as excinfo:
+        await reader.read("https://example.com/1")
+    assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
+
+    response = await reader.read("https://example.com/2")
+
+    assert response.markdown == "recovered"
+    assert first.closed  # dead crawler was closed
+    assert second.started  # fresh crawler was created
+    await reader.aclose()
+
+
+@pytest.mark.asyncio
 async def test_reader_reuses_crawler_instance() -> None:
     reader, crawler = _reader(FakeResult())
 
