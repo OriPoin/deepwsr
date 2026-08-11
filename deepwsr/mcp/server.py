@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from wsr.config import Settings
-from wsr.mcp.tools import handle_instance_info, handle_url_read, handle_web_search
-from wsr.services.reader import UrlReader
-from wsr.services.search import SearchService
+from deepwsr.config import Settings
+from deepwsr.mcp.tools import handle_instance_info, handle_url_read, handle_web_search
+from deepwsr.services.reader import UrlReader
+from deepwsr.services.search import SearchService
 
 if TYPE_CHECKING:
     pass
@@ -19,10 +19,10 @@ def create_mcp_instance(
     search_service: SearchService,
     reader: UrlReader,
 ) -> FastMCP:
-    """Create and return a FastMCP instance with the wsr tools registered."""
+    """Create and return a FastMCP instance with the deepwsr tools registered."""
 
     mcp = FastMCP(
-        name="wsr",
+        name="deepwsr",
         streamable_http_path="/",
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=False,
@@ -39,7 +39,7 @@ def create_mcp_instance(
             "the deep-tier result list (1-100, default 20)."
         )
     )
-    async def wsr_web_search(
+    async def deepwsr_web_search(
         query: str,
         mode: str = "fast",
         num_results: int | None = None,
@@ -54,7 +54,7 @@ def create_mcp_instance(
             "Returns title, markdown, status_code, used_cdp."
         )
     )
-    async def wsr_url_read(url: str) -> object:
+    async def deepwsr_url_read(url: str) -> object:
         return await handle_url_read(reader, url)
 
     @mcp.tool(
@@ -63,7 +63,7 @@ def create_mcp_instance(
             "backends, DeepSeek model, whether API auth is required."
         )
     )
-    def wsr_instance_info() -> object:
+    def deepwsr_instance_info() -> object:
         return handle_instance_info(settings)
 
     return mcp

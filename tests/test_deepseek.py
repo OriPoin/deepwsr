@@ -4,13 +4,13 @@ import httpx
 import pytest
 import respx
 
-from wsr.clients.deepseek import (
+from deepwsr.clients.deepseek import (
     Citation,
     DeepSeekClient,
     WebSearchCall,
     parse_response,
 )
-from wsr.errors import AppError, ErrorCode
+from deepwsr.errors import AppError, ErrorCode
 
 FULL_FIXTURE: dict[str, object] = {
     "id": "resp_abc123",

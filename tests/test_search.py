@@ -1,9 +1,9 @@
 import pytest
 
-from wsr.clients.deepseek import WebSearchCall, WebSearchResponse
-from wsr.errors import AppError, ErrorCode
-from wsr.models import SearchMode, SearchResult
-from wsr.services.search import SearchService, _interleave
+from deepwsr.clients.deepseek import WebSearchCall, WebSearchResponse
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.models import SearchMode, SearchResult
+from deepwsr.services.search import SearchService, _interleave
 
 
 class FakeDeepSeek:

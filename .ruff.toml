@@ -1,11 +1,12 @@
 target-version = "py312"
 line-length = 100
+exclude = ["docker"]
 
 [lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM", "T20"]
 
 [lint.isort]
-known-first-party = ["wsr"]
+known-first-party = ["deepwsr"]
 
 [format]
 quote-style = "double"

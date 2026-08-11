@@ -2,16 +2,16 @@ import json
 
 import pytest
 
-from wsr.config import Settings
-from wsr.errors import AppError, ErrorCode
-from wsr.mcp.tools import handle_instance_info, handle_url_read, handle_web_search
-from wsr.models import SearchResult
-from wsr.services.search import SearchService
+from deepwsr.config import Settings
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.mcp.tools import handle_instance_info, handle_url_read, handle_web_search
+from deepwsr.models import SearchResult
+from deepwsr.services.search import SearchService
 
 
 class FakeDeepSeek:
     async def web_search(self, query: str, **_: object) -> object:
-        from wsr.clients.deepseek import WebSearchCall, WebSearchResponse
+        from deepwsr.clients.deepseek import WebSearchCall, WebSearchResponse
 
         return WebSearchResponse(
             query=query,
@@ -108,7 +108,7 @@ async def test_web_search_app_error_is_error_result() -> None:
 async def test_url_read_payload() -> None:
     class Reader:
         async def read(self, url: str) -> object:
-            from wsr.models import ReadResponse
+            from deepwsr.models import ReadResponse
 
             return ReadResponse(url=url, title="T", markdown="md", status_code=200, used_cdp=True)
 

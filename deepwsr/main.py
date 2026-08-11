@@ -7,14 +7,14 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from wsr.api.routes import app_error_handler, router
-from wsr.clients.deepseek import DeepSeekClient
-from wsr.clients.wdapm import WdapmClient
-from wsr.config import Settings
-from wsr.errors import AppError
-from wsr.mcp.server import create_mcp_instance
-from wsr.services.reader import UrlReader
-from wsr.services.search import SearchService
+from deepwsr.api.routes import app_error_handler, router
+from deepwsr.clients.deepseek import DeepSeekClient
+from deepwsr.clients.wdapm import WdapmClient
+from deepwsr.config import Settings
+from deepwsr.errors import AppError
+from deepwsr.mcp.server import create_mcp_instance
+from deepwsr.services.reader import UrlReader
+from deepwsr.services.search import SearchService
 
 
 class TokenAuthMiddleware(BaseHTTPMiddleware):
@@ -79,7 +79,7 @@ def create_app(
             if owned_reader:
                 await reader.aclose()
 
-    app = FastAPI(title="wsr", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="deepwsr", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.search_service = search_service
     app.state.reader = reader

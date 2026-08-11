@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
-from wsr.config import Settings
-from wsr.main import create_app
-from wsr.models import ReadResponse, SearchMode, SearchResponse
+from deepwsr.config import Settings
+from deepwsr.main import create_app
+from deepwsr.models import ReadResponse, SearchMode, SearchResponse
 
 
 class FakeSearchService:
@@ -120,7 +120,7 @@ def test_mcp_initialize_handshake() -> None:
     assert response.headers["mcp-session-id"]
     body = response.text
     assert '"serverInfo"' in body
-    assert '"wsr"' in body
+    assert '"deepwsr"' in body
 
 
 def test_mcp_tools_listed() -> None:
@@ -149,6 +149,6 @@ def test_mcp_tools_listed() -> None:
 
     assert response.status_code == 200
     body = response.text
-    assert "wsr_web_search" in body
-    assert "wsr_url_read" in body
-    assert "wsr_instance_info" in body
+    assert "deepwsr_web_search" in body
+    assert "deepwsr_url_read" in body
+    assert "deepwsr_instance_info" in body

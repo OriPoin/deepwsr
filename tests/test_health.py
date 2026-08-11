@@ -1,6 +1,6 @@
-from wsr.config import Settings
-from wsr.models import ComponentStatus, HealthResponse
-from wsr.services.health import build_health
+from deepwsr.config import Settings
+from deepwsr.models import ComponentStatus, HealthResponse
+from deepwsr.services.health import build_health
 
 
 def _settings(**kwargs: object) -> Settings:

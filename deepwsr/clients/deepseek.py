@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from wsr.errors import AppError, ErrorCode
+from deepwsr.errors import AppError, ErrorCode
 
 logger = logging.getLogger(__name__)
 

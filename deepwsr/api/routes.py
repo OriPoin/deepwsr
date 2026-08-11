@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from wsr.errors import AppError, ErrorCode
-from wsr.models import HealthResponse
-from wsr.services.health import build_health
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.models import HealthResponse
+from deepwsr.services.health import build_health
 
 router = APIRouter()
 

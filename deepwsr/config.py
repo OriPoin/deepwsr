@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """WSR settings. Loaded from env / .env (no prefix; see .env.example)."""
+    """deepwsr settings. Loaded from env / .env (no prefix; see .env.example)."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

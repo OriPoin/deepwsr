@@ -2,9 +2,9 @@ import httpx
 import pytest
 import respx
 
-from wsr.errors import AppError, ErrorCode
-from wsr.models import ReadResponse
-from wsr.services.reader import UrlReader, rewrite_websocket_url
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.models import ReadResponse
+from deepwsr.services.reader import UrlReader, rewrite_websocket_url
 
 
 def test_rewrite_websocket_url_rebinds_host() -> None:

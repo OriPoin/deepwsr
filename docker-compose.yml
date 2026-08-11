@@ -1,22 +1,22 @@
 services:
-  wsr:
+  deepwsr:
     build: .
-    container_name: wsr
+    container_name: deepwsr
     restart: unless-stopped
     init: true
     ports:
-      - "${WSR_PORT:-18080}:8080"
+      - "${DEEPWSR_PORT:-18080}:8080"
     env_file:
       - .env
     depends_on:
       - wdapm
       - chrome
     networks:
-      - wsr
+      - deepwsr
 
   wdapm:
     image: ghcr.io/mgrsc/webdataapiproxymanager:latest
-    container_name: wsr-wdapm
+    container_name: deepwsr-wdapm
     restart: unless-stopped
     init: true
     ports:
@@ -26,11 +26,11 @@ services:
     environment:
       - WDAPM_BIND_ADDR=0.0.0.0:8080
     networks:
-      - wsr
+      - deepwsr
 
   chrome:
     build: ./docker/chrome
-    container_name: wsr-chrome
+    container_name: deepwsr-chrome
     restart: unless-stopped
     shm_size: 1gb
     ports:
@@ -50,10 +50,10 @@ services:
       retries: 3
       start_period: 90s
     networks:
-      - wsr
+      - deepwsr
 
 networks:
-  wsr:
+  deepwsr:
 
 volumes:
   wdapm_data:

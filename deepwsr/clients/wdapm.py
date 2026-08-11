@@ -4,8 +4,8 @@ import logging
 
 import httpx
 
-from wsr.errors import AppError, ErrorCode
-from wsr.models import SearchResult
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.models import SearchResult
 
 logger = logging.getLogger(__name__)
 

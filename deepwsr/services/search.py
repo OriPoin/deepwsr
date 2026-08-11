@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import asyncio
 
-from wsr.clients.deepseek import DeepSeekClient
-from wsr.clients.wdapm import WdapmClient
-from wsr.errors import AppError, ErrorCode
-from wsr.models import SearchMode, SearchResponse, SearchResult
+from deepwsr.clients.deepseek import DeepSeekClient
+from deepwsr.clients.wdapm import WdapmClient
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.models import SearchMode, SearchResponse, SearchResult
 
 
 class SearchService:

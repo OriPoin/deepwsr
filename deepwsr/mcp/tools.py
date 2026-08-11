@@ -3,11 +3,11 @@ import logging
 
 from mcp.types import CallToolResult, TextContent
 
-from wsr.config import Settings
-from wsr.errors import AppError
-from wsr.models import SearchMode
-from wsr.services.reader import UrlReader
-from wsr.services.search import SearchService
+from deepwsr.config import Settings
+from deepwsr.errors import AppError
+from deepwsr.models import SearchMode
+from deepwsr.services.reader import UrlReader
+from deepwsr.services.search import SearchService
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +91,7 @@ def handle_instance_info(settings: Settings) -> CallToolResult:
     """Instance capabilities: search modes, engines, model, auth state."""
     return _ok_result(
         {
-            "name": "wsr",
+            "name": "deepwsr",
             "capabilities": {
                 "web_search": bool(settings.deepseek_api_key),
                 "deep_search": bool(settings.deepseek_api_key and settings.wdapm_url),

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from wsr.config import Settings
-from wsr.models import ComponentStatus, HealthResponse
+from deepwsr.config import Settings
+from deepwsr.models import ComponentStatus, HealthResponse
 
 
 def build_health(settings: Settings) -> HealthResponse:

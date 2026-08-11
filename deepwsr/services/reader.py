@@ -6,8 +6,8 @@ from urllib.parse import urlparse, urlunparse
 
 import httpx
 
-from wsr.errors import AppError, ErrorCode
-from wsr.models import ReadResponse
+from deepwsr.errors import AppError, ErrorCode
+from deepwsr.models import ReadResponse
 
 CrawlerFactory = Callable[[], Awaitable[Any]]
 
