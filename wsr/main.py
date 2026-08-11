@@ -2,15 +2,36 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.responses import Response
 
 from wsr.api.routes import app_error_handler, router
 from wsr.clients.deepseek import DeepSeekClient
 from wsr.clients.wdapm import WdapmClient
 from wsr.config import Settings
 from wsr.errors import AppError
+from wsr.mcp.server import create_mcp_instance
 from wsr.services.reader import UrlReader
 from wsr.services.search import SearchService
+
+
+class TokenAuthMiddleware(BaseHTTPMiddleware):
+    """All-API bearer auth: when DEEPWSR_TOKEN is set, every endpoint (incl.
+    /health and the mounted /mcp app) requires `Authorization: Bearer <token>`."""
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        token = request.app.state.settings.deepwsr_token
+        if token:
+            auth = request.headers.get("authorization", "")
+            if auth != f"Bearer {token}":
+                return JSONResponse(
+                    status_code=401,
+                    content={"code": "unauthorized", "message": "invalid or missing bearer token"},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        return await call_next(request)
 
 
 def create_app(
@@ -44,20 +65,28 @@ def create_app(
             max_content_bytes=settings.crawl_max_content_bytes,
         )
 
+    mcp = create_mcp_instance(settings, search_service, reader)
+    mcp_asgi = mcp.streamable_http_app()
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        yield
-        if owned_search:
-            await search_service.aclose()
-        if owned_reader:
-            await reader.aclose()
+        # Mounted Starlette apps don't get their own lifespan, so the MCP
+        # session manager's task group must be started explicitly.
+        async with mcp.session_manager.run():
+            yield
+            if owned_search:
+                await search_service.aclose()
+            if owned_reader:
+                await reader.aclose()
 
     app = FastAPI(title="wsr", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.search_service = search_service
     app.state.reader = reader
+    app.add_middleware(TokenAuthMiddleware)
     app.add_exception_handler(AppError, app_error_handler)
     app.include_router(router)
+    app.mount("/mcp", mcp_asgi)
     return app
 
 
