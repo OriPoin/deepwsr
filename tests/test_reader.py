@@ -1,0 +1,137 @@
+import pytest
+
+from wsr.errors import AppError, ErrorCode
+from wsr.models import ReadResponse
+from wsr.services.reader import UrlReader
+
+
+class FakeResult:
+    def __init__(
+        self,
+        *,
+        success: bool = True,
+        markdown: str = "page content",
+        status_code: int = 200,
+        metadata: dict[str, object] | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        self.success = success
+        self.markdown = markdown
+        self.status_code = status_code
+        self.metadata = metadata
+        self.error_message = error_message
+
+
+class FakeCrawler:
+    def __init__(self, result: FakeResult, *, fail_on_arun: bool = False) -> None:
+        self.result = result
+        self.fail_on_arun = fail_on_arun
+        self.started = False
+        self.closed = False
+        self.arun_calls: list[tuple[str, object]] = []
+
+    async def start(self) -> None:
+        self.started = True
+
+    async def close(self) -> None:
+        self.closed = True
+
+    async def arun(self, url: str, config: object) -> FakeResult:
+        self.arun_calls.append((url, config))
+        if self.fail_on_arun:
+            raise RuntimeError("browser crashed")
+        return self.result
+
+
+def _reader(
+    result: FakeResult, *, fail_on_arun: bool = False, **kwargs: object
+) -> tuple[UrlReader, FakeCrawler]:
+    crawler = FakeCrawler(result, fail_on_arun=fail_on_arun)
+    reader = UrlReader(crawler_factory=lambda: _async(crawler), **kwargs)
+    return reader, crawler
+
+
+async def _async(value: FakeCrawler) -> FakeCrawler:
+    return value
+
+
+@pytest.mark.asyncio
+async def test_read_success_maps_result_fields() -> None:
+    result = FakeResult(
+        markdown="hello world",
+        status_code=200,
+        metadata={"title": "Example Page"},
+    )
+    reader, crawler = _reader(result, cdp_url="http://chrome:9222")
+
+    response = await reader.read("https://example.com/page")
+
+    assert isinstance(response, ReadResponse)
+    assert response.url == "https://example.com/page"
+    assert response.title == "Example Page"
+    assert response.markdown == "hello world"
+    assert response.status_code == 200
+    assert response.used_cdp is True
+    assert crawler.started
+    assert len(crawler.arun_calls) == 1
+    url, config = crawler.arun_calls[0]
+    assert url == "https://example.com/page"
+    assert type(config).__name__ == "CrawlerRunConfig"
+    assert config.page_timeout == 30000  # seconds -> ms conversion
+    assert config.cache_mode is not None
+    await reader.aclose()
+    assert crawler.closed
+
+
+@pytest.mark.asyncio
+async def test_read_without_cdp_reports_embedded_browser() -> None:
+    reader, _ = _reader(FakeResult(markdown="x"))
+
+    response = await reader.read("https://example.com")
+
+    assert response.used_cdp is False
+
+
+@pytest.mark.asyncio
+async def test_read_truncates_markdown_to_max_content_bytes() -> None:
+    reader, _ = _reader(FakeResult(markdown="a" * 5000), max_content_bytes=100)
+
+    response = await reader.read("https://example.com")
+
+    assert len(response.markdown) == 100
+
+
+@pytest.mark.asyncio
+async def test_read_failure_raises_app_error() -> None:
+    reader, _ = _reader(
+        FakeResult(success=False, error_message="403 Forbidden"),
+    )
+
+    with pytest.raises(AppError) as excinfo:
+        await reader.read("https://example.com/blocked")
+
+    assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
+    assert excinfo.value.retryable
+    assert "403 Forbidden" in excinfo.value.message
+
+
+@pytest.mark.asyncio
+async def test_read_browser_crash_raises_app_error() -> None:
+    reader, _ = _reader(FakeResult(), fail_on_arun=True)
+
+    with pytest.raises(AppError) as excinfo:
+        await reader.read("https://example.com")
+
+    assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
+    assert "browser crashed" in excinfo.value.message
+
+
+@pytest.mark.asyncio
+async def test_reader_reuses_crawler_instance() -> None:
+    reader, crawler = _reader(FakeResult())
+
+    await reader.read("https://example.com/1")
+    await reader.read("https://example.com/2")
+
+    assert len(crawler.arun_calls) == 2
+    assert crawler.started

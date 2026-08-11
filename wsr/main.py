@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from wsr.api.routes import app_error_handler, router
+from wsr.clients.deepseek import DeepSeekClient
+from wsr.clients.wdapm import WdapmClient
+from wsr.config import Settings
+from wsr.errors import AppError
+from wsr.services.reader import UrlReader
+from wsr.services.search import SearchService
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    search_service: SearchService | None = None,
+    reader: UrlReader | None = None,
+) -> FastAPI:
+    """App factory. Services are built from settings unless injected (tests)."""
+    settings = settings or Settings()
+
+    owned_search = search_service is None
+    owned_reader = reader is None
+    if search_service is None:
+        deepseek = DeepSeekClient(
+            settings.deepseek_api_key,
+            base_url=settings.deepseek_base_url,
+            model=settings.deepseek_model,
+            timeout=settings.deepseek_timeout_seconds,
+        )
+        wdapm: WdapmClient | None = None
+        if settings.wdapm_url and settings.wdapm_api_key:
+            wdapm = WdapmClient(
+                settings.wdapm_url, settings.wdapm_api_key, settings.wdapm_timeout_seconds
+            )
+        search_service = SearchService(deepseek, wdapm, deep_max_results=settings.deep_max_results)
+    if reader is None:
+        reader = UrlReader(
+            cdp_url=settings.chrome_cdp_url or None,
+            timeout=settings.crawl_timeout_seconds,
+            max_content_bytes=settings.crawl_max_content_bytes,
+        )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        if owned_search:
+            await search_service.aclose()
+        if owned_reader:
+            await reader.aclose()
+
+    app = FastAPI(title="wsr", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.search_service = search_service
+    app.state.reader = reader
+    app.add_exception_handler(AppError, app_error_handler)
+    app.include_router(router)
+    return app
+
+
+app = create_app()

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wsr"
+version = "0.1.0"
+description = "WSR (Web Search & Retrieval) - LLM search aggregation + crawl4ai/CDP crawling"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "crawl4ai==0.9.2",
+  "fastapi>=0.115,<1",
+  "httpx==0.28.1",
+  "pydantic>=2.13,<3",
+  "pydantic-settings>=2.10,<3",
+  "uvicorn>=0.31,<1",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8,<9",
+  "pytest-asyncio>=1,<2",
+  "respx>=0.22,<1",
+  "ruff>=0.12,<1",
+  "mypy>=1.16,<2",
+]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_return_any = true
+warn_unused_ignores = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["crawl4ai.*", "playwright.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
