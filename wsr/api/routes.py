@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
 from wsr.errors import AppError, ErrorCode
@@ -10,7 +13,24 @@ from wsr.services.health import build_health
 from wsr.services.reader import UrlReader
 from wsr.services.search import SearchService
 
-router = APIRouter()
+_bearer = HTTPBearer(auto_error=False)
+Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+
+
+def require_token(request: Request, credentials: Credentials) -> None:
+    """Protect every route when DEEPWSR_TOKEN is set (all-API bearer auth)."""
+    token = request.app.state.settings.deepwsr_token
+    if not token:
+        return
+    if credentials is None or credentials.credentials != token:
+        raise HTTPException(
+            status_code=401,
+            detail="invalid or missing bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+router = APIRouter(dependencies=[Depends(require_token)])
 
 
 class SearchRequest(BaseModel):

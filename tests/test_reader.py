@@ -1,8 +1,26 @@
+import httpx
 import pytest
+import respx
 
 from wsr.errors import AppError, ErrorCode
 from wsr.models import ReadResponse
-from wsr.services.reader import UrlReader
+from wsr.services.reader import UrlReader, rewrite_websocket_url
+
+
+def test_rewrite_websocket_url_rebinds_host() -> None:
+    ws = "ws://127.0.0.1:9223/devtools/browser/abc123"
+
+    rewritten = rewrite_websocket_url(ws, "http://chrome:9222")
+
+    assert rewritten == "ws://chrome:9222/devtools/browser/abc123"
+
+
+def test_rewrite_websocket_url_preserves_path_and_query() -> None:
+    ws = "ws://127.0.0.1:9223/devtools/browser/abc?token=1#frag"
+
+    rewritten = rewrite_websocket_url(ws, "http://cdp.example:9222")
+
+    assert rewritten == "ws://cdp.example:9222/devtools/browser/abc?token=1#frag"
 
 
 class FakeResult:
@@ -124,6 +142,35 @@ async def test_read_browser_crash_raises_app_error() -> None:
 
     assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
     assert "browser crashed" in excinfo.value.message
+
+
+@pytest.mark.asyncio
+async def test_resolve_cdp_ws_url_rewrites_advertised_endpoint() -> None:
+    with respx.mock:
+        respx.get("http://chrome:9222/json/version").mock(
+            return_value=httpx.Response(
+                200,
+                json={"webSocketDebuggerUrl": "ws://127.0.0.1:9223/devtools/browser/abc"},
+            )
+        )
+        reader = UrlReader()
+
+        resolved = await reader._resolve_cdp_ws_url("http://chrome:9222")
+
+    assert resolved == "ws://chrome:9222/devtools/browser/abc"
+
+
+@pytest.mark.asyncio
+async def test_resolve_cdp_ws_url_falls_back_on_error() -> None:
+    with respx.mock:
+        respx.get("http://chrome:9222/json/version").mock(
+            return_value=httpx.Response(500, text="boom")
+        )
+        reader = UrlReader()
+
+        resolved = await reader._resolve_cdp_ws_url("http://chrome:9222")
+
+    assert resolved == "http://chrome:9222"
 
 
 @pytest.mark.asyncio

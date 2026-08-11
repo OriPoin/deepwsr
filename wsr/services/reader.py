@@ -2,11 +2,35 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import urlparse, urlunparse
+
+import httpx
 
 from wsr.errors import AppError, ErrorCode
 from wsr.models import ReadResponse
 
 CrawlerFactory = Callable[[], Awaitable[Any]]
+
+
+def rewrite_websocket_url(ws_url: str, cdp_endpoint: str) -> str:
+    """Rebind a Chrome-advertised ws URL to the CDP endpoint the client can reach.
+
+    Chrome's /json/version advertises ws://127.0.0.1:9223 (container-local);
+    the cdp-proxy at http://<host>:9222 forwards with a Host rewrite, so the
+    websocket path must be re-hosted onto the proxy's address.
+    """
+    cdp_parts = urlparse(cdp_endpoint)
+    ws_parts = urlparse(ws_url)
+    return urlunparse(
+        (
+            "ws",
+            cdp_parts.netloc,
+            ws_parts.path,
+            ws_parts.params,
+            ws_parts.query,
+            ws_parts.fragment,
+        )
+    )
 
 
 class UrlReader:
@@ -41,8 +65,26 @@ class UrlReader:
         }
         if self._cdp_url:
             browser_config["browser_mode"] = "custom"
-            browser_config["cdp_url"] = self._cdp_url
+            browser_config["cdp_url"] = await self._resolve_cdp_ws_url(self._cdp_url)
         return AsyncWebCrawler(config=BrowserConfig(**browser_config))
+
+    async def _resolve_cdp_ws_url(self, cdp_url: str) -> str:
+        """GET /json/version and rebind the advertised ws URL to the CDP proxy.
+
+        Falls back to the raw cdp_url on any failure so the caller gets the
+        upstream's own error instead of a confusing double failure.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(f"{cdp_url}/json/version")
+                response.raise_for_status()
+                data = response.json()
+        except (httpx.HTTPError, ValueError):
+            return cdp_url
+        ws_url = data.get("webSocketDebuggerUrl") if isinstance(data, dict) else None
+        if not isinstance(ws_url, str) or not ws_url.startswith("ws://"):
+            return cdp_url
+        return rewrite_websocket_url(ws_url, cdp_url)
 
     async def _get_crawler(self) -> Any:
         if self._crawler is None:

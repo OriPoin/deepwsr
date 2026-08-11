@@ -57,13 +57,15 @@ async def _crawler() -> FakeCrawler:
     return FakeCrawler()
 
 
-def _make_app(*, wdapm: bool = True, mode: SearchMode = SearchMode.FAST) -> TestClient:
+def _make_app(
+    *, wdapm: bool = True, mode: SearchMode = SearchMode.FAST, token: str = ""
+) -> TestClient:
     deepseek = FakeDeepSeek()
     wdapm_client = FakeWdapm() if wdapm else None
     service = SearchService(deepseek, wdapm_client)  # type: ignore[arg-type]
     reader = UrlReader(crawler_factory=_crawler)
     app = create_app(
-        Settings(_env_file=None, deepseek_api_key="sk-test"),  # type: ignore[call-arg]
+        Settings(_env_file=None, deepseek_api_key="sk-test", deepwsr_token=token),  # type: ignore[call-arg]
         search_service=service,  # type: ignore[arg-type]
         reader=reader,
     )
@@ -142,6 +144,57 @@ def test_read_rejects_non_http_url() -> None:
     response = client.post("/v1/read", json={"url": "file:///etc/passwd"})
 
     assert response.status_code == 422
+
+
+# ── DEEPWSR_TOKEN auth ──────────────────────────────────────────────────────
+
+
+def test_auth_disabled_when_token_unset() -> None:
+    client = _make_app()
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+
+
+def test_auth_requires_token_on_every_endpoint() -> None:
+    client = _make_app(token="secret")
+
+    assert client.get("/health").status_code == 401
+    assert client.post("/v1/search", json={"query": "x"}).status_code == 401
+    assert client.post("/v1/read", json={"url": "https://example.com"}).status_code == 401
+
+
+def test_auth_rejects_wrong_token() -> None:
+    client = _make_app(token="secret")
+
+    response = client.get("/health", headers={"Authorization": "Bearer wrong"})
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_auth_accepts_correct_token() -> None:
+    client = _make_app(token="secret")
+
+    response = client.get("/health", headers={"Authorization": "Bearer secret"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+
+
+def test_auth_accepts_correct_token_on_data_endpoints() -> None:
+    client = _make_app(token="secret")
+
+    response = client.post(
+        "/v1/search",
+        json={"query": "hello", "mode": "fast"},
+        headers={"Authorization": "Bearer secret"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answer"] == "answer: hello"
 
 
 def test_app_error_handler_mapping() -> None:

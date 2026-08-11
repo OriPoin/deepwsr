@@ -24,3 +24,7 @@ class Settings(BaseSettings):
 
     # Results
     deep_max_results: int = 20
+
+    # API auth: when set, every endpoint requires `Authorization: Bearer <token>`.
+    # Empty disables auth (local development).
+    deepwsr_token: str = ""
