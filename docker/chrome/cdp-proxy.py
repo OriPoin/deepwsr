@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""CDP proxy: 0.0.0.0:9222 -> 127.0.0.1:9223 with Host header rewrite.
+"""CDP proxy: 0.0.0.0:9222 -> 127.0.0.1:19223 with Host header rewrite.
 
 Chrome M113+ CDP rejects Host headers that are not an IP or localhost.
-This proxy rewrites the Host header to 127.0.0.1:9223 so containers on
+This proxy rewrites the Host header to 127.0.0.1:19223 so containers on
 the Docker network can reach Chrome CDP via hostname (e.g. http://chrome:9222).
+
+Chrome binds CDP to 127.0.0.1:19223 (internal); cdp-fwd.py exposes the raw
+CDP port as 9223 for external debug tooling. Port 9223 cannot be shared by
+both: Linux forbids a wildcard bind that overlaps a bound concrete address.
 
 Handles both regular HTTP and WebSocket upgrade connections.
 """
@@ -14,7 +18,7 @@ import sys
 LISTEN_HOST = "0.0.0.0"
 LISTEN_PORT = 9222
 TARGET_HOST = "127.0.0.1"
-TARGET_PORT = 9223
+TARGET_PORT = 19223
 
 
 async def relay_websocket(

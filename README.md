@@ -87,7 +87,7 @@ deepwsr_url_read(url="https://www.zhihu.com/hot")
 | `CRAWL_MAX_CONTENT_BYTES` | `5242880` | Markdown truncation cap |
 | `DEEP_MAX_RESULTS` | `20` | Deep-tier result ceiling |
 
-Compose ports are overridable: `DEEPWSR_PORT`, `WDAPM_PORT`, `CHROME_UI_PORT`, `CHROME_CDP_PORT`.
+Compose ports are overridable: `DEEPWSR_PORT`, `WDAPM_PORT`, `CHROME_UI_PORT`, `CHROME_CDP_PORT`, `CHROME_CDP_RAW_PORT` (raw CDP on 9223 via the in-image `cdp-fwd` relay, for DevTools-style `ws://host:9223` debug connections).
 
 ## Development
 
@@ -103,7 +103,7 @@ uv run mypy deepwsr/
 ## Security Notes
 
 - `DEEPWSR_TOKEN` guards all endpoints; never deploy without one.
-- The compose file maps the Chrome GUI (3001) and CDP (9222) to the host for login convenience. On multi-user hosts, bind them to localhost or drop the mapping and access Chrome only through the compose network.
+- The compose file maps the Chrome GUI (3001) and CDP (9222, 9223) to the host for login convenience. CDP is unauthenticated and grants full browser control, so on multi-user hosts bind them to localhost or drop the mapping and access Chrome only through the compose network.
 - WDAPM's admin UI (18081) is unauthenticated until you set its admin password on first run — do this immediately.
 
 ## License

@@ -118,6 +118,10 @@ class UrlReader:
             ) from exc
 
         if not result.success:
+            # crawl4ai folds browser-level failures (closed target, dead CDP
+            # connection) into a failed result instead of raising; drop the
+            # crawler so the next call rebuilds a fresh one.
+            await self._reset_crawler()
             message = getattr(result, "error_message", None) or "unknown error"
             raise AppError(
                 ErrorCode.URL_FETCH_FAILED,

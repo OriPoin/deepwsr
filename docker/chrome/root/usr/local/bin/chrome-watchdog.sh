@@ -3,7 +3,7 @@
 # Docker restart policy handles the container restart.
 set -euo pipefail
 
-CDP_HEALTH_URL="http://127.0.0.1:9223/json/version"
+CDP_HEALTH_URL="http://127.0.0.1:19223/json/version"
 CHECK_INTERVAL=30
 MAX_FAILURES=2
 STARTUP_GRACE=60
