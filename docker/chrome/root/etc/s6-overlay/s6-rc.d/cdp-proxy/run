@@ -1,4 +1,0 @@
-#!/usr/bin/with-contenv bash
-# CDP proxy: rewrites Host header for Chrome M113+ compatibility
-# Listens on 0.0.0.0:9222, forwards to 127.0.0.1:9223
-exec /usr/bin/python3 /usr/local/bin/cdp-proxy.py

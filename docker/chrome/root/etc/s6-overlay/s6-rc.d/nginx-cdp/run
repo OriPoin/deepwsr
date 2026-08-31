@@ -1,0 +1,6 @@
+#!/usr/bin/with-contenv bash
+# CDP proxy (nginx): 0.0.0.0:9222 -> 127.0.0.1:9223 (Chrome CDP).
+# Host rewrite + /json body rewrite + WebSocket relay; see nginx.conf.
+# Own instance, independent of svc-nginx (selkies GUI on 3001).
+mkdir -p /var/lib/nginx/proxy /var/lib/nginx/client_body /var/cache/nginx
+exec nginx -c /etc/nginx-cdp/nginx.conf

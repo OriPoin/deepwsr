@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     init: true
     ports:
-      - "${DEEPWSR_PORT:-18080}:8080"
+      - "127.0.0.1:${DEEPWSR_PORT:-18080}:8080"
     env_file:
       - .env
     depends_on:
@@ -20,7 +20,7 @@ services:
     restart: unless-stopped
     init: true
     ports:
-      - "${WDAPM_PORT:-18081}:8080"
+      - "127.0.0.1:${WDAPM_PORT:-18081}:8080"
     volumes:
       - wdapm_data:/data
     environment:
@@ -34,16 +34,15 @@ services:
     restart: unless-stopped
     shm_size: 1gb
     ports:
-      - "${CHROME_UI_PORT:-3001}:3001"   # GUI (login platforms via VNC/novnc)
-      - "${CHROME_CDP_PORT:-9222}:9222"  # CDP proxy (Host rewrite -> 19223)
-      - "${CHROME_CDP_RAW_PORT:-9223}:9223"  # CDP raw (via cdp-fwd, for debug tools)
+      - "127.0.0.1:${CHROME_UI_PORT:-3001}:3001"   # GUI (login platforms via VNC/novnc)
+      - "127.0.0.1:${CHROME_CDP_PORT:-9222}:9222"  # CDP proxy (nginx: Host rewrite + /json URL rewrite -> 9223)
     volumes:
       - chrome_config:/config
     environment:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
       - TZ=${TZ:-Etc/UTC}
-      - CHROME_CLI=--remote-debugging-port=19223 --remote-allow-origins=* --user-data-dir=/config/cdp-profile
+      - CHROME_CLI=--remote-debugging-port=9223 --remote-allow-origins=* --user-data-dir=/config/cdp-profile
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9222/json/version || exit 1"]
       interval: 30s
