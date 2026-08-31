@@ -10,6 +10,10 @@ from deepwsr.models import SearchResult
 logger = logging.getLogger(__name__)
 
 
+def _string(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
 class WdapmClient:
     """WDAPM metasearch gateway: Tavily + Exa compatible endpoints."""
 
@@ -69,19 +73,34 @@ class WdapmClient:
                 f"WDAPM Tavily response missing 'results' field: {exc}",
                 retryable=False,
             ) from exc
+        if not isinstance(raw_results, list):
+            raise AppError(
+                ErrorCode.UPSTREAM_INVALID_RESPONSE,
+                "WDAPM Tavily response 'results' is not a list",
+                retryable=False,
+            )
 
         results: list[SearchResult] = []
         for item in raw_results:
+            if not isinstance(item, dict):
+                raise AppError(
+                    ErrorCode.UPSTREAM_INVALID_RESPONSE,
+                    "WDAPM Tavily response item is not an object",
+                    retryable=False,
+                )
             content = item.get("raw_content")
-            if not content:
-                content = item.get("content") or ""
+            if not isinstance(content, str):
+                content = item.get("content")
+            if not isinstance(content, str):
+                content = ""
+            score = item.get("score")
             results.append(
                 SearchResult(
-                    title=item.get("title", ""),
-                    url=item.get("url", ""),
+                    title=_string(item.get("title")),
+                    url=_string(item.get("url")),
                     content=content,
                     engine="wdapm:tavily",
-                    score=item.get("score"),
+                    score=score if isinstance(score, (int, float)) else None,
                 )
             )
         return results
@@ -122,17 +141,34 @@ class WdapmClient:
                 f"WDAPM Exa response missing 'results' field: {exc}",
                 retryable=False,
             ) from exc
+        if not isinstance(raw_results, list):
+            raise AppError(
+                ErrorCode.UPSTREAM_INVALID_RESPONSE,
+                "WDAPM Exa response 'results' is not a list",
+                retryable=False,
+            )
 
         results: list[SearchResult] = []
         for item in raw_results:
-            snippet = item.get("text") or item.get("highlights") or ""
+            if not isinstance(item, dict):
+                raise AppError(
+                    ErrorCode.UPSTREAM_INVALID_RESPONSE,
+                    "WDAPM Exa response item is not an object",
+                    retryable=False,
+                )
+            snippet = item.get("text")
+            if not isinstance(snippet, str):
+                snippet = item.get("highlights")
+            if not isinstance(snippet, str):
+                snippet = ""
+            score = item.get("score")
             results.append(
                 SearchResult(
-                    title=item.get("title", ""),
-                    url=item.get("url", ""),
+                    title=_string(item.get("title")),
+                    url=_string(item.get("url")),
                     content=snippet,
                     engine="wdapm:exa",
-                    score=item.get("score"),
+                    score=score if isinstance(score, (int, float)) else None,
                 )
             )
         return results

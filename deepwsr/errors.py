@@ -6,10 +6,8 @@ class ErrorCode(StrEnum):
     DEEPSEEK_UNAVAILABLE = "deepseek-unavailable"
     WDAPM_UNAVAILABLE = "wdapm-unavailable"
     UPSTREAM_INVALID_RESPONSE = "upstream-invalid-response"
-    BROWSER_UNAVAILABLE = "browser-unavailable"
     URL_FETCH_FAILED = "url-fetch-failed"
     URL_UNSUPPORTED = "url-unsupported"
-    SEARCH_FAILED = "search-failed"
 
 
 class AppError(Exception):

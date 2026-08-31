@@ -4,7 +4,9 @@ import respx
 
 from deepwsr.errors import AppError, ErrorCode
 from deepwsr.models import ReadResponse
-from deepwsr.services.reader import UrlReader, rewrite_websocket_url
+from deepwsr.services.reader import UrlReader, rewrite_websocket_url, validate_public_http_url
+
+_VALID_URL = "http://93.184.216.34"
 
 
 def test_rewrite_websocket_url_rebinds_host() -> None:
@@ -21,6 +23,53 @@ def test_rewrite_websocket_url_preserves_path_and_query() -> None:
     rewritten = rewrite_websocket_url(ws, "http://cdp.example:9222")
 
     assert rewritten == "ws://cdp.example:9222/devtools/browser/abc?token=1#frag"
+
+
+# ── SSRF URL validation ──────────────────────────────────────────────────────
+
+
+def test_validate_public_http_url_accepts_public_ip() -> None:
+    assert validate_public_http_url("http://93.184.216.34/") == "http://93.184.216.34/"
+
+
+def test_validate_public_http_url_rejects_file_scheme() -> None:
+    with pytest.raises(AppError) as excinfo:
+        validate_public_http_url("file:///etc/passwd")
+
+    assert excinfo.value.code is ErrorCode.URL_UNSUPPORTED
+    assert excinfo.value.retryable is False
+
+
+def test_validate_public_http_url_rejects_loopback() -> None:
+    with pytest.raises(AppError) as excinfo:
+        validate_public_http_url("http://127.0.0.1:8080/health")
+
+    assert excinfo.value.code is ErrorCode.URL_UNSUPPORTED
+    assert "blocked non-public destination" in excinfo.value.message
+
+
+def test_validate_public_http_url_rejects_private_ip() -> None:
+    with pytest.raises(AppError) as excinfo:
+        validate_public_http_url("http://10.0.0.1/")
+
+    assert excinfo.value.code is ErrorCode.URL_UNSUPPORTED
+
+
+def test_validate_public_http_url_rejects_link_local() -> None:
+    with pytest.raises(AppError) as excinfo:
+        validate_public_http_url("http://169.254.169.254/latest/meta-data/")
+
+    assert excinfo.value.code is ErrorCode.URL_UNSUPPORTED
+
+
+async def test_read_rejects_private_url_before_crawl() -> None:
+    reader, crawler = _reader(FakeResult())
+
+    with pytest.raises(AppError) as excinfo:
+        await reader.read("http://127.0.0.1:8080/health")
+
+    assert excinfo.value.code is ErrorCode.URL_UNSUPPORTED
+    assert crawler.arun_calls == []
 
 
 class FakeResult:
@@ -82,10 +131,10 @@ async def test_read_success_maps_result_fields() -> None:
     )
     reader, crawler = _reader(result, cdp_url="http://chrome:9222")
 
-    response = await reader.read("https://example.com/page")
+    response = await reader.read(f"{_VALID_URL}/page")
 
     assert isinstance(response, ReadResponse)
-    assert response.url == "https://example.com/page"
+    assert response.url == f"{_VALID_URL}/page"
     assert response.title == "Example Page"
     assert response.markdown == "hello world"
     assert response.status_code == 200
@@ -93,7 +142,7 @@ async def test_read_success_maps_result_fields() -> None:
     assert crawler.started
     assert len(crawler.arun_calls) == 1
     url, config = crawler.arun_calls[0]
-    assert url == "https://example.com/page"
+    assert url == f"{_VALID_URL}/page"
     assert type(config).__name__ == "CrawlerRunConfig"
     assert config.page_timeout == 30000  # seconds -> ms conversion
     assert config.cache_mode is not None
@@ -105,7 +154,7 @@ async def test_read_success_maps_result_fields() -> None:
 async def test_read_without_cdp_reports_embedded_browser() -> None:
     reader, _ = _reader(FakeResult(markdown="x"))
 
-    response = await reader.read("https://example.com")
+    response = await reader.read(_VALID_URL)
 
     assert response.used_cdp is False
 
@@ -114,23 +163,53 @@ async def test_read_without_cdp_reports_embedded_browser() -> None:
 async def test_read_truncates_markdown_to_max_content_bytes() -> None:
     reader, _ = _reader(FakeResult(markdown="a" * 5000), max_content_bytes=100)
 
-    response = await reader.read("https://example.com")
+    response = await reader.read(_VALID_URL)
 
     assert len(response.markdown) == 100
 
 
+async def test_read_truncates_multibyte_markdown_at_byte_boundary() -> None:
+    reader, _ = _reader(FakeResult(markdown="汉" * 5000), max_content_bytes=100)
+
+    response = await reader.read(_VALID_URL)
+
+    assert len(response.markdown.encode("utf-8")) <= 100
+    assert response.markdown
+
+
 @pytest.mark.asyncio
-async def test_read_failure_raises_app_error() -> None:
+async def test_read_http_4xx_failure_not_retryable() -> None:
     reader, _ = _reader(
-        FakeResult(success=False, error_message="403 Forbidden"),
+        FakeResult(success=False, error_message="403 Forbidden", status_code=403),
     )
 
     with pytest.raises(AppError) as excinfo:
-        await reader.read("https://example.com/blocked")
+        await reader.read(f"{_VALID_URL}/blocked")
 
     assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
-    assert excinfo.value.retryable
+    assert excinfo.value.retryable is False
     assert "403 Forbidden" in excinfo.value.message
+
+
+async def test_read_server_error_is_retryable() -> None:
+    reader, _ = _reader(
+        FakeResult(success=False, error_message="upstream exploded", status_code=503),
+    )
+
+    with pytest.raises(AppError) as excinfo:
+        await reader.read(_VALID_URL)
+
+    assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
+    assert excinfo.value.retryable is True
+
+
+async def test_read_unknown_status_is_retryable() -> None:
+    reader, _ = _reader(FakeResult(success=False, error_message="boom", status_code=None))
+
+    with pytest.raises(AppError) as excinfo:
+        await reader.read(_VALID_URL)
+
+    assert excinfo.value.retryable is True
 
 
 @pytest.mark.asyncio
@@ -206,10 +285,10 @@ async def test_browser_crash_resets_crawler_for_next_call() -> None:
     reader = UrlReader(crawler_factory=factory)  # type: ignore[arg-type]
 
     with pytest.raises(AppError) as excinfo:
-        await reader.read("https://example.com/1")
+        await reader.read(f"{_VALID_URL}/1")
     assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
 
-    response = await reader.read("https://example.com/2")
+    response = await reader.read(f"{_VALID_URL}/2")
 
     assert response.markdown == "recovered"
     assert first.closed  # dead crawler was closed
@@ -254,11 +333,11 @@ async def test_failed_result_resets_crawler_for_next_call() -> None:
     reader = UrlReader(crawler_factory=factory)  # type: ignore[arg-type]
 
     with pytest.raises(AppError) as excinfo:
-        await reader.read("https://example.com/1")
+        await reader.read(f"{_VALID_URL}/1")
     assert excinfo.value.code is ErrorCode.URL_FETCH_FAILED
     assert "browser has been closed" in str(excinfo.value)
 
-    response = await reader.read("https://example.com/2")
+    response = await reader.read(f"{_VALID_URL}/2")
 
     assert response.markdown == "recovered"
     assert first.closed
@@ -270,8 +349,8 @@ async def test_failed_result_resets_crawler_for_next_call() -> None:
 async def test_reader_reuses_crawler_instance() -> None:
     reader, crawler = _reader(FakeResult())
 
-    await reader.read("https://example.com/1")
-    await reader.read("https://example.com/2")
+    await reader.read(f"{_VALID_URL}/1")
+    await reader.read(f"{_VALID_URL}/2")
 
     assert len(crawler.arun_calls) == 2
     assert crawler.started

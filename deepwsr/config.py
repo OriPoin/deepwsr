@@ -28,3 +28,8 @@ class Settings(BaseSettings):
     # API auth: when set, every endpoint requires `Authorization: Bearer <token>`.
     # Empty disables auth (local development).
     deepwsr_token: str = ""
+    # MCP transport security (DNS rebinding protection): comma-separated extra
+    # Host header values and Origin header values to allow (e.g. a public
+    # reverse-proxy hostname). Defaults cover localhost and the Compose service name.
+    mcp_allowed_hosts: str = ""
+    mcp_allowed_origins: str = ""

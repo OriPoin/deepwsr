@@ -11,6 +11,11 @@ class SearchResult(BaseModel):
     score: float | None = None
 
 
+class Citation(BaseModel):
+    url: str
+    title: str = ""
+
+
 class SearchMode(StrEnum):
     FAST = "fast"
     DEEP = "deep"
@@ -23,6 +28,7 @@ class SearchResponse(BaseModel):
     results: list[SearchResult] = Field(default_factory=list)
     search_queries: list[str] = Field(default_factory=list)
     usage: dict[str, object] = Field(default_factory=dict)
+    citations: list[Citation] = Field(default_factory=list)
 
 
 class ReadResponse(BaseModel):

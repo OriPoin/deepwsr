@@ -64,6 +64,7 @@ async def handle_web_search(
         ],
         "search_queries": response.search_queries,
         "usage": response.usage,
+        "citations": [{"url": c.url, "title": c.title} for c in response.citations],
     }
     return _ok_result(payload)
 
@@ -94,13 +95,15 @@ def handle_instance_info(settings: Settings) -> CallToolResult:
             "name": "deepwsr",
             "capabilities": {
                 "web_search": bool(settings.deepseek_api_key),
-                "deep_search": bool(settings.deepseek_api_key and settings.wdapm_url),
+                "deep_search": bool(
+                    settings.deepseek_api_key and settings.wdapm_url and settings.wdapm_api_key
+                ),
                 "url_read": True,
             },
             "search_modes": ["fast", "deep"],
             "engines": {
                 "fast": ["deepseek-web-search"],
-                "deep": ["wdapm:tavily", "wdapm:exa"],
+                "deep": ["wdapm:tavily", "wdapm:exa", "deepseek-web-search"],
             },
             "model": settings.deepseek_model,
             "auth_required": bool(settings.deepwsr_token),

@@ -29,7 +29,7 @@ def _make_app(token: str = "") -> TestClient:
         search_service=FakeSearchService(),  # type: ignore[arg-type]
         reader=FakeReader(),  # type: ignore[arg-type]
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1")
 
 
 _INITIALIZE = {
@@ -152,3 +152,79 @@ def test_mcp_tools_listed() -> None:
     assert "deepwsr_web_search" in body
     assert "deepwsr_url_read" in body
     assert "deepwsr_instance_info" in body
+
+
+def _mcp_tool_call(
+    client: TestClient,
+    session_id: str,
+    name: str,
+    arguments: dict[str, object],
+):
+    return client.post(
+        "/mcp/",
+        json={
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        headers={
+            "Authorization": "Bearer secret",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "Mcp-Session-Id": session_id,
+        },
+    )
+
+
+def _mcp_init(client: TestClient) -> str:
+    response = client.post(
+        "/mcp/",
+        json=_INITIALIZE,
+        headers={
+            "Authorization": "Bearer secret",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+    return response.headers["mcp-session-id"]
+
+
+def test_mcp_tool_call_web_search_transport() -> None:
+    with _make_app(token="secret") as client:
+        session_id = _mcp_init(client)
+        response = _mcp_tool_call(client, session_id, "deepwsr_web_search", {"query": "q"})
+
+    assert response.status_code == 200
+    assert "fake answer" in response.text
+    assert '"isError":false' in response.text
+
+
+def test_mcp_tool_call_url_read_transport() -> None:
+    with _make_app(token="secret") as client:
+        session_id = _mcp_init(client)
+        response = _mcp_tool_call(
+            client, session_id, "deepwsr_url_read", {"url": "https://example.com"}
+        )
+
+    assert response.status_code == 200
+    assert "fake markdown" in response.text
+    assert '"isError":false' in response.text
+
+
+def test_mcp_tool_call_instance_info_transport() -> None:
+    with _make_app(token="secret") as client:
+        session_id = _mcp_init(client)
+        response = _mcp_tool_call(client, session_id, "deepwsr_instance_info", {})
+
+    assert response.status_code == 200
+    assert "deepwsr" in response.text
+
+
+def test_mcp_tool_call_rejects_empty_query() -> None:
+    with _make_app(token="secret") as client:
+        session_id = _mcp_init(client)
+        response = _mcp_tool_call(client, session_id, "deepwsr_web_search", {"query": ""})
+
+    assert response.status_code == 200
+    assert "Invalid params" in response.text or '"isError":true' in response.text

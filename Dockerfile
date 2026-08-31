@@ -18,6 +18,6 @@ ENV PATH="/workspace/.venv/bin:$PATH"
 EXPOSE 8080
 
 # No local browser: crawling attaches to the shared Chrome sidecar via CDP
-# (CHROME_CDP_URL). Without CDP configured, /v1/read needs crawl4ai's own
+# (CHROME_CDP_URL). Without CDP configured, URL reads need crawl4ai's own
 # browser, which this image deliberately does not bundle.
 CMD ["uvicorn", "deepwsr.main:app", "--host", "0.0.0.0", "--port", "8080"]
