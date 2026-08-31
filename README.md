@@ -12,14 +12,14 @@ Exposed surface is intentionally minimal: `GET /health` and `POST /mcp/` (MCP St
 
 ```mermaid
 flowchart LR
-    LLM[MCP client / LLM agent] -->|"POST /mcp/ (Bearer token)"| deepwsr[deepwsr<br/>FastAPI + FastMCP]
-    deepwsr -->|"deepwsr_web_search mode=fast<br/>Responses API web_search"| DS[DeepSeek API]
-    deepwsr -->|"deepwsr_web_search mode=deep<br/>first web_search round"| DS
-    deepwsr -->|"deepwsr_web_search mode=deep<br/>Tavily + Exa (parallel)"| WD[WDAPM]
-    WD -->|"second synthesize<br/>(web_search forced)"| DS
-    deepwsr -->|"deepwsr_url_read<br/>crawl4ai"| CH[Chrome sidecar<br/>CDP proxy (nginx) :9222]
-    CH -->|"logged-in sessions"| SITE[Social / JS-heavy sites]
-    deepwsr -->|"health"| H[GET /health]
+    LLM["MCP client / LLM agent"] -->|"POST /mcp/ (Bearer token)"| deepwsr["deepwsr<br/>FastAPI + FastMCP"]
+    deepwsr -->|"deepwsr_web_search mode=fast<br/>Responses API web_search"| DS["DeepSeek API"]
+    deepwsr -->|"deepwsr_web_search mode=deep<br/>first web_search round"| DS["DeepSeek API"]
+    deepwsr -->|"deepwsr_web_search mode=deep<br/>Tavily + Exa (parallel)"| WD["WDAPM"]
+    WD -->|"second synthesize<br/>(web_search forced)"| DS["DeepSeek API"]
+    deepwsr -->|"deepwsr_url_read<br/>crawl4ai"| CH["Chrome sidecar<br/>CDP proxy (nginx) :9222"]
+    CH -->|"logged-in sessions"| SITE["Social / JS-heavy sites"]
+    deepwsr -->|"health"| H["GET /health"]
 ```
 
 | Component | Role |
