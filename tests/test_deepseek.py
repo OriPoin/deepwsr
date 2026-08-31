@@ -158,12 +158,31 @@ async def test_synthesize_payload_carries_context_in_instructions() -> None:
     )
 
     client = DeepSeekClient("test-key")
-    answer = await client.synthesize("q", context="[1] title\nurl\ncontent")
+    result = await client.synthesize("q", context="[1] title\nurl\ncontent")
 
     payload = json.loads(route.calls.last.request.content)
     assert "tools" not in payload
-    assert "[1] title\nurl\ncontent" in payload["instructions"]
-    assert answer == "DeepSeek 发布了新版本模型。"
+    assert "tool_choice" not in payload
+    assert payload["instructions"].endswith("[1] title\nurl\ncontent")
+    assert result.answer == "DeepSeek 发布了新版本模型。"
+    await client.aclose()
+
+
+@respx.mock
+async def test_synthesize_force_search_adds_tools_and_tool_choice() -> None:
+    route = respx.post("https://api.deepseek.com/responses").mock(
+        return_value=httpx.Response(200, json=FULL_FIXTURE)
+    )
+
+    client = DeepSeekClient("test-key")
+    result = await client.synthesize("q", context="ctx", force_search=True)
+
+    payload = json.loads(route.calls.last.request.content)
+    assert payload["tools"] == [{"type": "web_search"}]
+    assert payload["tool_choice"] == {"type": "web_search"}
+    assert payload["instructions"].endswith("ctx")
+    assert result.answer == "DeepSeek 发布了新版本模型。"
+    assert result.citations[0].url == "https://example.com/deepseek-news"
     await client.aclose()
 
 

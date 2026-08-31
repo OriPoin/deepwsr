@@ -1,6 +1,6 @@
 import pytest
 
-from deepwsr.clients.deepseek import WebSearchCall, WebSearchResponse
+from deepwsr.clients.deepseek import Citation, WebSearchCall, WebSearchResponse
 from deepwsr.errors import AppError, ErrorCode
 from deepwsr.models import SearchMode, SearchResult
 from deepwsr.services.search import SearchService, _interleave
@@ -9,7 +9,7 @@ from deepwsr.services.search import SearchService, _interleave
 class FakeDeepSeek:
     def __init__(self) -> None:
         self.web_search_calls: list[str] = []
-        self.synthesize_calls: list[tuple[str, str]] = []
+        self.synthesize_calls: list[tuple[str, str, bool]] = []
 
     async def web_search(self, query: str, **_: object) -> WebSearchResponse:
         self.web_search_calls.append(query)
@@ -23,9 +23,17 @@ class FakeDeepSeek:
             usage={"input_tokens": 10},
         )
 
-    async def synthesize(self, query: str, *, context: str) -> str:
-        self.synthesize_calls.append((query, context))
-        return f"deep answer: {query}"
+    async def synthesize(
+        self, query: str, *, context: str, force_search: bool = False
+    ) -> WebSearchResponse:
+        self.synthesize_calls.append((query, context, force_search))
+        return WebSearchResponse(
+            query=query,
+            answer=f"deep answer: {query}",
+            calls=[WebSearchCall(status="completed", queries=["q3"])],
+            citations=[Citation(url="https://example.com/final", title="final")],
+            usage={"input_tokens": 20},
+        )
 
     async def aclose(self) -> None:
         pass
@@ -81,15 +89,23 @@ async def test_deep_mode_gathers_engines_interleaves_and_synthesizes() -> None:
 
     response = await service.search("question", mode=SearchMode.DEEP, num_results=3)
 
+    assert deepseek.web_search_calls == ["question"]
     assert wdapm.tavily_requests == [3]
     assert wdapm.exa_requests == [3]
     # interleave: t1, e2, t3 — capped at 3
     assert [r.title for r in response.results] == ["t1", "e2", "t3"]
-    # synthesis context uses [n] markers in the same order
-    context = deepseek.synthesize_calls[0][1]
+    # a fast round runs first, then forced-search synthesis
+    query, context, force_search = deepseek.synthesize_calls[0]
+    assert query == "question"
+    assert force_search is True
+    # synthesis context carries the fast answer before numbered WDAPM results
+    assert "fast answer: question" in context
     assert context.index("[1] t1") < context.index("[2] e2") < context.index("[3] t3")
     assert response.answer == "deep answer: question"
     assert response.mode is SearchMode.DEEP
+    assert response.search_queries == ["q1", "q2", "q3"]
+    assert response.usage == {"fast": {"input_tokens": 10}, "synthesize": {"input_tokens": 20}}
+    assert [c.url for c in response.citations] == ["https://example.com/final"]
 
 
 @pytest.mark.asyncio

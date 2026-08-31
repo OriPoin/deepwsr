@@ -11,17 +11,20 @@ from deepwsr.services.search import SearchService
 
 class FakeDeepSeek:
     async def web_search(self, query: str, **_: object) -> object:
-        from deepwsr.clients.deepseek import WebSearchCall, WebSearchResponse
+        from deepwsr.clients.deepseek import Citation, WebSearchCall, WebSearchResponse
 
         return WebSearchResponse(
             query=query,
             answer=f"fast answer: {query}",
             calls=[WebSearchCall(status="completed", queries=["q1"])],
             usage={"input_tokens": 5},
+            citations=[Citation(url="https://c.example", title="Cited")],
         )
 
-    async def synthesize(self, query: str, *, context: str) -> str:
-        return f"deep answer: {query}"
+    async def synthesize(self, query: str, *, context: str, force_search: bool = False) -> object:
+        from deepwsr.clients.deepseek import WebSearchResponse
+
+        return WebSearchResponse(query=query, answer=f"deep answer: {query}")
 
     async def aclose(self) -> None:
         pass
@@ -42,7 +45,7 @@ class BoomDeepSeek:
     async def web_search(self, query: str, **_: object) -> object:
         raise AppError(ErrorCode.DEEPSEEK_UNAVAILABLE, "upstream down", retryable=True)
 
-    async def synthesize(self, query: str, *, context: str) -> str:
+    async def synthesize(self, query: str, *, context: str, force_search: bool = False) -> object:
         raise AssertionError("unreachable")
 
     async def aclose(self) -> None:
@@ -74,6 +77,7 @@ async def test_web_search_fast_payload() -> None:
     assert payload["search_queries"] == ["q1"]
     assert payload["usage"] == {"input_tokens": 5}
     assert payload["results"] == []
+    assert payload["citations"] == [{"url": "https://c.example", "title": "Cited"}]
 
 
 @pytest.mark.asyncio
@@ -132,7 +136,13 @@ async def test_url_read_app_error_is_error_result() -> None:
 
 def test_instance_info_reflects_config() -> None:
     result = handle_instance_info(
-        Settings(_env_file=None, deepseek_api_key="sk", wdapm_url="http://w", deepwsr_token="t")  # type: ignore[call-arg]
+        Settings(
+            _env_file=None,
+            deepseek_api_key="sk",
+            wdapm_url="http://w",
+            wdapm_api_key="k",
+            deepwsr_token="t",
+        )  # type: ignore[call-arg]
     )
 
     payload = _payload(result)
@@ -142,14 +152,26 @@ def test_instance_info_reflects_config() -> None:
         "url_read": True,
     }
     assert payload["search_modes"] == ["fast", "deep"]
-    assert payload["engines"]["deep"] == ["wdapm:tavily", "wdapm:exa"]
+    assert payload["engines"]["deep"] == ["wdapm:tavily", "wdapm:exa", "deepseek-web-search"]
     assert payload["auth_required"] is True
 
 
 def test_instance_info_without_credentials() -> None:
-    result = handle_instance_info(Settings(_env_file=None))  # type: ignore[call-arg]
+    result = handle_instance_info(
+        Settings(_env_file=None, deepseek_api_key="", wdapm_url="", wdapm_api_key="")  # type: ignore[call-arg]
+    )
 
     payload = _payload(result)
     assert payload["capabilities"]["web_search"] is False
     assert payload["capabilities"]["deep_search"] is False
     assert payload["auth_required"] is False
+
+
+def test_instance_info_deep_search_requires_wdapm_api_key() -> None:
+    result = handle_instance_info(
+        Settings(_env_file=None, deepseek_api_key="sk", wdapm_url="http://w", wdapm_api_key="")  # type: ignore[call-arg]
+    )
+
+    payload = _payload(result)
+    assert payload["capabilities"]["web_search"] is True
+    assert payload["capabilities"]["deep_search"] is False

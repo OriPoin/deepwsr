@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-import json
-import logging
-from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 import httpx
 
 from deepwsr.errors import AppError, ErrorCode
-
-logger = logging.getLogger(__name__)
 
 SEARCH_TOOL: dict[str, str] = {"type": "web_search"}
 TOOL_CHOICE_FORCE: dict[str, str] = {"type": "web_search"}
@@ -192,10 +187,14 @@ class DeepSeekClient:
                 details={"raw": data},
             ) from exc
 
-    async def synthesize(self, query: str, *, context: str) -> str:
-        """Synthesize an answer from provided search results (no tools).
+    async def synthesize(
+        self, query: str, *, context: str, force_search: bool = False
+    ) -> WebSearchResponse:
+        """Synthesize an answer from provided search results.
 
         ``context`` is rendered into the instructions (numbered result block).
+        ``force_search=True`` also enables the server-side web_search tool and
+        forces a search call during synthesis.
         """
         url = f"{self._base_url}/responses"
         payload: dict[str, object] = {
@@ -203,82 +202,18 @@ class DeepSeekClient:
             "input": query,
             "instructions": f"{SYNTHESIS_INSTRUCTIONS}\n\n搜索结果：\n{context}",
         }
+        if force_search:
+            payload["tools"] = [SEARCH_TOOL]
+            payload["tool_choice"] = TOOL_CHOICE_FORCE
         data = await self._post(url, payload)
         try:
-            return parse_response(query=query, data=data).answer
+            return parse_response(query=query, data=data)
         except (TypeError, KeyError, ValueError) as exc:
             raise AppError(
                 ErrorCode.UPSTREAM_INVALID_RESPONSE,
                 f"Unexpected DeepSeek Responses API payload shape: {exc}",
                 retryable=False,
                 details={"raw": data},
-            ) from exc
-
-    async def web_search_stream(
-        self,
-        query: str,
-        *,
-        instructions: str | None = None,
-        force_search: bool = True,
-    ) -> AsyncIterator[tuple[str, dict[str, object]]]:
-        """Stream a web_search Responses call, yielding (event_type, event_data).
-
-        SSE format: ``event: <type>`` header + ``data: {json}``; terminal event
-        ``response.completed`` carries the full response under ``data.response``.
-        """
-        url = f"{self._base_url}/responses"
-        payload: dict[str, object] = {
-            "model": self._model,
-            "input": query,
-            "tools": [SEARCH_TOOL],
-            "stream": True,
-        }
-        if force_search:
-            payload["tool_choice"] = TOOL_CHOICE_FORCE
-        if instructions:
-            payload["instructions"] = instructions
-
-        client = await self._client()
-        try:
-            async with client.stream("POST", url, json=payload) as response:
-                if response.status_code >= 400:
-                    body = await response.aread()
-                    raise self._error_from_response(
-                        httpx.Response(
-                            status_code=response.status_code,
-                            request=response.request,
-                            content=body,
-                        )
-                    )
-                sse_event = ""
-                async for line in response.aiter_lines():
-                    if not line:
-                        continue
-                    if line.startswith("event:"):
-                        sse_event = line[6:].strip()
-                        continue
-                    stripped = line[6:] if line.startswith("data:") else line
-                    try:
-                        data = json.loads(stripped)
-                    except ValueError:
-                        continue
-                    if not isinstance(data, dict):
-                        continue
-                    type_field = data.get("type")
-                    event = sse_event or (type_field if isinstance(type_field, str) else "")
-                    sse_event = ""
-                    yield (event, data)
-        except httpx.TimeoutException as exc:
-            raise AppError(
-                ErrorCode.DEEPSEEK_UNAVAILABLE,
-                f"DeepSeek Responses API timed out after {self._timeout}s",
-                retryable=True,
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise AppError(
-                ErrorCode.DEEPSEEK_UNAVAILABLE,
-                f"DeepSeek Responses API request failed: {exc}",
-                retryable=True,
             ) from exc
 
     async def _post(self, url: str, payload: dict[str, object]) -> dict[str, object]:
