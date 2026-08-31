@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "deepwsr"
 version = "0.1.0"
 description = "deepwsr (Web Search & Retrieval) - LLM search aggregation + crawl4ai/CDP crawling"
+license = "WTFPL"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "crawl4ai==0.9.2",
