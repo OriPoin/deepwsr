@@ -1,0 +1,89 @@
+# GitLab CI for deepwsr: builds the app + chrome sidecar images,
+# pushes :latest only to DockerHub and Harbor.
+# Build matches:
+#   docker build -f Dockerfile -t oripoin/deepwsr:latest .
+#   docker build -f docker/chrome/Dockerfile -t oripoin/chrome:latest docker/chrome
+# Required CI/CD variables (Settings > CI/CD > Variables, mask + protect tokens):
+#   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (DockerHub access token)
+#   HARBOR_HOST, HARBOR_PROJECT, HARBOR_USERNAME, HARBOR_PASSWORD
+# DOCKERHUB_NAMESPACE defaults below; a same-named project variable overrides it.
+
+variables:
+  DOCKERHUB_NAMESPACE: "oripoin"
+  DOCKER_HOST: "tcp://docker:2375"
+  DOCKER_TLS_CERTDIR: ""
+  DOCKER_BUILDKIT: "1"
+
+default:
+  tags:
+    - dind
+
+stages:
+  - build
+  - push
+
+build:
+  stage: build
+  image: docker:27
+  services:
+    - name: docker:27-dind
+  parallel:
+    matrix:
+      - NAME: deepwsr
+        DOCKERFILE: Dockerfile
+        CONTEXT: .
+      - NAME: chrome
+        DOCKERFILE: docker/chrome/Dockerfile
+        CONTEXT: docker/chrome
+  script:
+    - docker build -f "$DOCKERFILE" -t "$NAME:ci" "$CONTEXT"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+push:dockerhub:
+  stage: push
+  image: docker:27
+  services:
+    - name: docker:27-dind
+  parallel:
+    matrix:
+      - NAME: deepwsr
+        DOCKERFILE: Dockerfile
+        CONTEXT: .
+      - NAME: chrome
+        DOCKERFILE: docker/chrome/Dockerfile
+        CONTEXT: docker/chrome
+  before_script:
+    - echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+  script:
+    - IMAGE="$DOCKERHUB_NAMESPACE/$NAME:latest"
+    - docker build -f "$DOCKERFILE" -t "$IMAGE" "$CONTEXT"
+    - docker push "$IMAGE"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG
+
+push:harbor:
+  stage: push
+  image: docker:27
+  services:
+    - name: docker:27-dind
+  parallel:
+    matrix:
+      - NAME: deepwsr
+        DOCKERFILE: Dockerfile
+        CONTEXT: .
+      - NAME: chrome
+        DOCKERFILE: docker/chrome/Dockerfile
+        CONTEXT: docker/chrome
+  before_script:
+    - echo "$HARBOR_PASSWORD" | docker login "$HARBOR_HOST" -u "$HARBOR_USERNAME" --password-stdin
+  script:
+    - IMAGE="$HARBOR_HOST/$HARBOR_PROJECT/$NAME:latest"
+    - docker build -f "$DOCKERFILE" -t "$IMAGE" "$CONTEXT"
+    - docker push "$IMAGE"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG
