@@ -1,5 +1,6 @@
 services:
   deepwsr:
+    image: oripoin/deepwsr:latest
     build: .
     container_name: deepwsr
     restart: unless-stopped
@@ -29,6 +30,7 @@ services:
       - deepwsr
 
   chrome:
+    image: oripoin/chrome:latest
     build: ./docker/chrome
     container_name: deepwsr-chrome
     restart: unless-stopped

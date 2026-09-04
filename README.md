@@ -29,6 +29,28 @@ flowchart LR
 | WDAPM | Metasearch gateway providing Tavily and Exa compatible endpoints for the deep tier |
 | Chrome sidecar | Persistent browser with GUI (port 3001) for logging into platforms; nginx CDP proxy on 9222 with Host-header rewrite and /json URL rewrite so containers can attach |
 
+## Docker images
+
+Prebuilt `:latest` images are published by CI (`.gitlab-ci.yml`) on `master` and tags — no local build needed:
+
+```sh
+# Global users (DockerHub)
+docker pull oripoin/deepwsr:latest
+docker pull oripoin/chrome:latest
+
+# Users in China (mirror)
+docker pull registry.oripoin.cn/library/deepwsr:latest
+docker pull registry.oripoin.cn/library/chrome:latest
+```
+
+`docker-compose.yml` pins `image: oripoin/deepwsr:latest` / `oripoin/chrome:latest`. China-mirror users retag after pulling, then start without `--build`:
+
+```sh
+docker tag registry.oripoin.cn/library/deepwsr:latest oripoin/deepwsr:latest
+docker tag registry.oripoin.cn/library/chrome:latest oripoin/chrome:latest
+docker compose up -d
+```
+
 ## Quick Start
 
 Requires Docker with Compose v2. Linux x86-64 only (Chrome sidecar).
